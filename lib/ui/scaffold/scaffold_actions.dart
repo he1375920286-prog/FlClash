@@ -24,6 +24,7 @@ Widget _buildPopButton(
 Widget? _buildLeadingButton(
   BuildContext context, {
   required VoidCallback? backAction,
+  required VoidCallback? closeAction,
   required VoidCallback closeSheet,
   required _SheetPop? pop,
 }) {
@@ -38,6 +39,9 @@ Widget? _buildLeadingButton(
           ? closeSheet
           : backAction ?? () => Navigator.of(context).pop(),
     );
+  }
+  if (closeAction != null) {
+    return _buildPopButton(context, useCloseIcon: true, onPressed: closeAction);
   }
   if (backAction != null) {
     return _buildPopButton(context, useCloseIcon: false, onPressed: backAction);

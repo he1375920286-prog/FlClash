@@ -81,6 +81,7 @@ class Scaffold extends StatefulWidget {
   final Widget? header;
   final bool? resizeToAvoidBottomInset;
   final VoidCallback? backAction;
+  final VoidCallback? closeAction;
 
   /// Puts the toggle of the sort mode in the bar.
   final bool canSort;
@@ -95,6 +96,7 @@ class Scaffold extends StatefulWidget {
     this.actions,
     this.statusActions = const [],
     this.backAction,
+    this.closeAction,
     this.isLoading = false,
     this.searchState,
     this.searchActions = const [],
@@ -370,7 +372,11 @@ class ScaffoldState extends State<Scaffold>
   VoidCallback get _closeSheet =>
       SheetProvider.of(context)?.onClose ?? () => context.safeNestedPop();
 
-  Widget? _buildLeading(VoidCallback? backAction, {required _SheetPop? pop}) {
+  Widget? _buildLeading(
+    VoidCallback? backAction, {
+    VoidCallback? closeAction,
+    required _SheetPop? pop,
+  }) {
     final button = _buildLeadingButton(
       context,
       backAction: backAction == null
@@ -380,6 +386,14 @@ class ScaffoldState extends State<Scaffold>
                 return;
               }
               backAction();
+            },
+      closeAction: closeAction == null
+          ? null
+          : () {
+              if (!mounted) {
+                return;
+              }
+              closeAction();
             },
       closeSheet: _closeSheet,
       pop: pop,
@@ -608,7 +622,11 @@ class ScaffoldState extends State<Scaffold>
     );
   }
 
-  PreferredSizeWidget _buildAppBar(VoidCallback? backAction, _SheetForm form) {
+  PreferredSizeWidget _buildAppBar(
+    VoidCallback? backAction,
+    VoidCallback? closeAction,
+    _SheetForm form,
+  ) {
     final isCompact = form.isCompact;
     final isMobileView = ViewScope.isMobileOf(context);
     final pushed =
@@ -629,7 +647,11 @@ class ScaffoldState extends State<Scaffold>
       listenable: Listenable.merge([_appBarState, _searchCovered]),
       builder: (_) {
         final searchState = _appBarState.value;
-        final leading = _buildLeading(backAction, pop: form.pop);
+        final leading = _buildLeading(
+          backAction,
+          closeAction: closeAction,
+          pop: form.pop,
+        );
         final barSearch = searchState != null && !form.hasDockedSearch;
         final covered = barSearch && _searchCovered.value;
         final hidesBar = covered && _searchFillsBar;
@@ -710,6 +732,7 @@ class ScaffoldState extends State<Scaffold>
   Widget build(BuildContext context) {
     assert(widget.title != null || widget.titleWidget != null);
     final backAction = widget.backAction;
+    final closeAction = widget.closeAction;
     final form = _SheetForm.of(
       context,
       searchState: widget.searchState,
@@ -722,7 +745,7 @@ class ScaffoldState extends State<Scaffold>
     final header = widget.header;
     final docked = form.dockedSearch;
     return PrismScaffold(
-      bar: _buildAppBar(backAction, form),
+      bar: _buildAppBar(backAction, closeAction, form),
       body: SortModeScope(sorting: _sorting, child: widget.body),
       headerListenable: keywords,
       headerBuilder: header != null
