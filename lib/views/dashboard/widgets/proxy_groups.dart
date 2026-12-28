@@ -19,9 +19,43 @@ const _stackedIcons = 4;
 /// The inset of a block's corner, so the icon tile inside it is concentric.
 const _blockInset = 10.0;
 
+/// Provided by the desktop dashboard so selecting a proxy group opens a
+/// docked, collapsible side panel instead of a modal sheet with a scrim.
+class DashboardProxiesPanelScope extends InheritedWidget {
+  const DashboardProxiesPanelScope({
+    super.key,
+    required this.isOpen,
+    required this.onOpen,
+    required this.onToggle,
+    required super.child,
+  });
+
+  final bool isOpen;
+  final ValueChanged<String?> onOpen;
+  final VoidCallback onToggle;
+
+  static DashboardProxiesPanelScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DashboardProxiesPanelScope>();
+
+  @override
+  bool updateShouldNotify(DashboardProxiesPanelScope oldWidget) =>
+      isOpen != oldWidget.isOpen;
+}
+
+/// Opens the desktop docked proxies side panel when inside a dashboard that
+/// hosts one, otherwise falls back to the modal sheet (e.g. on mobile).
 /// The proxies page stays mounted under the dashboard and filters by the same
 /// query, so the sheet searches on its own and hands the page's query back.
 Future<void> showProxiesSheet(BuildContext context, {String? groupName}) async {
+  final panel = DashboardProxiesPanelScope.maybeOf(context);
+  if (panel != null) {
+    if (groupName == null) {
+      panel.onToggle();
+    } else {
+      panel.onOpen(groupName);
+    }
+    return;
+  }
   final container = ProviderScope.containerOf(context, listen: false);
   if (groupName != null) {
     container
