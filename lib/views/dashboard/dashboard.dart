@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/proxies/proxies.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/rendering.dart';
@@ -24,6 +25,10 @@ const _maxColumnWidth = 440.0;
 const _gridColumns = 4;
 const _dimAlpha = 0.55;
 const _dimDuration = Duration(milliseconds: 200);
+const _proxiesPanelDuration = Duration(milliseconds: 240);
+const _proxiesPanelMinWidth = 320.0;
+const _proxiesPanelMaxWidth = 440.0;
+const _proxiesPanelWidthFraction = 0.42;
 
 /// The phone lists the saved cards, a mid-width window flows them into two
 /// columns, and a wide one keeps a fixed grid whose third row is the saved
@@ -54,6 +59,9 @@ class DashboardView extends ConsumerStatefulWidget {
 class _DashboardViewState extends ConsumerState<DashboardView> {
   /// The layout being edited: turning to another ends the edit.
   _Layout? _editing;
+  var _proxiesPanelOpen = false;
+  String? _savedProxiesQuery;
+  ProviderContainer? _proxiesContainer;
   final _cardKeys = <DashboardWidget, GlobalKey>{};
   late final ScrollController _controller;
 
@@ -65,8 +73,58 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   @override
   void dispose() {
+    _restoreProxiesQuery(deferred: true);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _restoreProxiesQuery({bool deferred = false}) {
+    final saved = _savedProxiesQuery;
+    final container = _proxiesContainer;
+    _savedProxiesQuery = null;
+    if (saved == null || container == null) {
+      return;
+    }
+    void restore() {
+      container.read(queryProvider(QueryTag.proxies).notifier).value = saved;
+    }
+
+    if (deferred) {
+      Future.microtask(restore);
+    } else {
+      restore();
+    }
+  }
+
+  void _openProxiesPanel(String? groupName) {
+    if (groupName != null) {
+      ref
+          .read(proxiesActionProvider.notifier)
+          .updateCurrentGroupName(groupName);
+    }
+    if (!_proxiesPanelOpen) {
+      _proxiesContainer = ProviderScope.containerOf(context, listen: false);
+      final query = queryProvider(QueryTag.proxies);
+      _savedProxiesQuery = ref.read(query);
+      ref.read(query.notifier).value = '';
+      setState(() => _proxiesPanelOpen = true);
+    }
+  }
+
+  void _closeProxiesPanel() {
+    if (!_proxiesPanelOpen) {
+      return;
+    }
+    _restoreProxiesQuery();
+    setState(() => _proxiesPanelOpen = false);
+  }
+
+  void _toggleProxiesPanel() {
+    if (_proxiesPanelOpen) {
+      _closeProxiesPanel();
+    } else {
+      _openProxiesPanel(null);
+    }
   }
 
   void _edit(_Layout? layout) {
@@ -82,15 +140,21 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final viewSize = ref.watch(viewSizeProvider);
     final sideWidth = ref.watch(sideWidthProvider);
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final size = Size(viewSize.width - sideWidth, viewSize.height) / scale;
+    final availableWidth = math.max(0.0, viewSize.width - sideWidth);
+    final size = Size(availableWidth, viewSize.height) / scale;
     final layout = _Layout.of(size);
     if (_editing != layout) {
       _editing = null;
     }
+    final isDesktop = layout != _Layout.phone;
+    if (!isDesktop && _proxiesPanelOpen) {
+      _proxiesPanelOpen = false;
+      _restoreProxiesQuery(deferred: true);
+    }
     final editing = _editing != null;
     final gap = cardSpacingOf(context, ref.watch(viewModeProvider));
     final appLocalizations = context.appLocalizations;
-    return Scaffold(
+    final dashboard = Scaffold(
       backgroundColor: DashboardColors.of(context).page,
       title: appLocalizations.dashboard,
       statusActions: [if (!editing) const LiveStatusButton()],
@@ -142,6 +206,93 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
             },
           );
         },
+      ),
+    );
+    if (!isDesktop) {
+      return dashboard;
+    }
+    final panelWidth = (availableWidth * _proxiesPanelWidthFraction).clamp(
+      _proxiesPanelMinWidth,
+      _proxiesPanelMaxWidth,
+    );
+    return DashboardProxiesPanelScope(
+      isOpen: _proxiesPanelOpen,
+      onOpen: _openProxiesPanel,
+      onToggle: _toggleProxiesPanel,
+      child: ColoredBox(
+        color: DashboardColors.of(context).page,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: dashboard),
+            _ProxiesSidePanel(
+              open: _proxiesPanelOpen,
+              width: panelWidth,
+              onClose: _closeProxiesPanel,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A docked, collapsible right-hand proxies panel that shrinks the main
+/// dashboard alongside it without a modal barrier or drop shadow.
+class _ProxiesSidePanel extends StatelessWidget {
+  const _ProxiesSidePanel({
+    required this.open,
+    required this.width,
+    required this.onClose,
+  });
+
+  final bool open;
+  final double width;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final duration = context.disableAnimations
+        ? Duration.zero
+        : _proxiesPanelDuration;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: open ? 1 : 0),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, progress, child) {
+        if (progress == 0 && !open) {
+          return const SizedBox.shrink();
+        }
+        return ClipRect(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: progress,
+            child: child,
+          ),
+        );
+      },
+      child: SizedBox(
+        width: width,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: DashboardColors.of(context).page,
+            border: BorderDirectional(
+              start: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          child: IgnorePointer(
+            ignoring: !open,
+            child: open
+                ? BackLayerScope(
+                    onBack: onClose,
+                    child: ProxiesView(picker: true, onClose: onClose),
+                  )
+                : ProxiesView(picker: true, onClose: onClose),
+          ),
+        ),
       ),
     );
   }
