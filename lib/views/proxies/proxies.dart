@@ -11,11 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'tab.dart';
 
 class ProxiesView extends ConsumerStatefulWidget {
-  const ProxiesView({super.key, this.picker = false});
+  const ProxiesView({super.key, this.picker = false, this.onClose});
 
   /// Leaves the bar only its search and delay test, for picking a proxy from a
-  /// sheet.
+  /// sheet or docked panel.
   final bool picker;
+
+  /// Shows a close button in the bar when embedded in a non-modal side panel.
+  final VoidCallback? onClose;
 
   @override
   ConsumerState<ProxiesView> createState() => _ProxiesViewState();
@@ -168,6 +171,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     return Scaffold(
       isLoading: isLoading || !isInit,
       resizeToAvoidBottomInset: false,
+      closeAction: widget.onClose,
       searchActions: [if (_isTab) delay ?? locate],
       iconActions: [?delay, if (_isTab && !picker) locate],
       menuItems: picker ? const [] : _buildMenuItems(context, style),

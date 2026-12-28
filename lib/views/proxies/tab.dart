@@ -37,11 +37,19 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       if (prev == next) {
         return;
       }
+      final currentGroupName = next.currentGroupName;
       if (!stringListEquality.equals(prev?.groupNames, next.groupNames)) {
         final groupNames = next.groupNames;
-        final currentGroupName = next.currentGroupName;
         final index = groupNames.indexWhere((item) => item == currentGroupName);
         _updateTabController(groupNames.length, index);
+      } else if (prev?.currentGroupName != currentGroupName &&
+          _tabController != null) {
+        final index = next.groupNames.indexWhere(
+          (item) => item == currentGroupName,
+        );
+        if (index != -1 && _tabController!.index != index) {
+          _tabController!.animateTo(index);
+        }
       }
     }, fireImmediately: true);
   }
